@@ -315,6 +315,9 @@ impl Decoder {
             }
         }
 
+        #[cfg(all(feature = "rkmpp", target_os = "linux", target_arch = "aarch64"))]
+        res.splice(0..0, super::rkmpp::decoders());
+
         let soft = CodecInfo::soft();
         if let Some(c) = soft.h264 {
             res.push(c);

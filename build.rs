@@ -102,6 +102,15 @@ mod ffmpeg {
         ffmpeg_ffi();
         link_vcpkg(builder, std::env::var("VCPKG_ROOT").unwrap().into());
         link_os();
+        if cfg!(feature = "rkmpp")
+            && env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux")
+            && env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64")
+        {
+            builder.define("HWCODEC_RKMPP", None);
+            println!("cargo:rerun-if-env-changed=VCPKG_ROOT");
+            println!("cargo:rustc-link-lib=static=rockchip_mpp");
+            println!("cargo:rustc-link-lib=m");
+        }
         build_ffmpeg_ram(builder);
         #[cfg(feature = "vram")]
         build_ffmpeg_vram(builder);

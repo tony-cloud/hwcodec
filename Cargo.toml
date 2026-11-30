@@ -8,6 +8,7 @@ edition = "2021"
 [features]
 default = []
 vram = []
+rkmpp = []
 
 [dependencies]
 log = "0.4"

@@ -10,6 +10,10 @@ extern "C" {
 
 #include <memory>
 #include <stdbool.h>
+#ifdef HWCODEC_RKMPP
+#include <chrono>
+#include <thread>
+#endif
 
 #define LOG_MODULE "FFMPEG_RAM_DEC"
 #include <log.h>
@@ -105,6 +109,19 @@ public:
         device_type_ != AV_HWDEVICE_TYPE_NONE ? 1 : thread_count_;
     c_->thread_type = FF_THREAD_SLICE;
 
+#ifdef HWCODEC_RKMPP
+    if (is_rkmpp()) {
+      c_->pix_fmt = AV_PIX_FMT_YUV420P;
+      c_->get_format = select_nv12;
+      c_->thread_count = 1;
+      ret = av_opt_set_int(c_->priv_data, "deint", 0, 0);
+      if (ret < 0) {
+        LOG_ERROR(std::string("Failed to disable RKMPP deinterlacing: ") + av_err2str(ret));
+        return ret;
+      }
+    }
+#endif
+
     if (name_.find("qsv") != std::string::npos) {
       if ((ret = av_opt_set(c_->priv_data, "async_depth", "1", 0)) < 0) {
         LOG_ERROR(std::string("qsv set opt async_depth 1 failed"));
@@ -168,11 +185,73 @@ public:
     }
     pkt_->data = (uint8_t *)data;
     pkt_->size = length;
+#ifdef HWCODEC_RKMPP
+    if (is_rkmpp()) {
+      ret = decode_rkmpp(obj);
+      av_packet_unref(pkt_);
+      return ret;
+    }
+#endif
     ret = do_decode(obj);
     return ret;
   }
 
+#ifdef HWCODEC_RKMPP
+  bool is_rkmpp() const {
+    return name_ == "h264_rkmpp" || name_ == "hevc_rkmpp";
+  }
+#endif
+
 private:
+#ifdef HWCODEC_RKMPP
+  static AVPixelFormat select_nv12(AVCodecContext *, const AVPixelFormat *formats) {
+    for (; *formats != AV_PIX_FMT_NONE; ++formats) {
+      if (*formats == AV_PIX_FMT_NV12)
+        return *formats;
+    }
+    return AV_PIX_FMT_NONE;
+  }
+
+  int decode_rkmpp(const void *obj) {
+    // MPP needs time to resume after handling the first frame's buffer pool.
+    constexpr auto wait = std::chrono::milliseconds(64);
+    const auto deadline = std::chrono::steady_clock::now() + wait;
+    bool sent = false;
+    bool decoded = false;
+    do {
+      if (!sent) {
+        int ret = avcodec_send_packet(c_, pkt_);
+        if (ret < 0 && ret != AVERROR(EAGAIN))
+          return ret;
+        sent = ret == 0;
+      }
+
+      int ret = avcodec_receive_frame(c_, frame_);
+      if (ret == AVERROR(EAGAIN)) {
+        if (sent && decoded)
+          break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        continue;
+      }
+      if (ret < 0)
+        return ret;
+
+      const int width = frame_->width;
+      const int height = frame_->height;
+      if (frame_->format != AV_PIX_FMT_NV12 || width <= 0 || height <= 0 ||
+          width % 2 || height % 2 || !frame_->data[0] || !frame_->data[1] ||
+          frame_->linesize[0] < width || frame_->linesize[1] < width)
+        return AVERROR_INVALIDDATA;
+
+      callback_(obj, width, height, AV_PIX_FMT_NV12, frame_->linesize,
+                frame_->data, frame_->flags & AV_FRAME_FLAG_KEY);
+      decoded = true;
+    } while (std::chrono::steady_clock::now() < deadline);
+
+    return sent ? 0 : AVERROR(EAGAIN);
+  }
+#endif
+
   int do_decode(const void *obj) {
     int ret;
     AVFrame *tmp_frame = NULL;
@@ -323,6 +402,10 @@ extern "C" int ffmpeg_ram_decode(FFmpegRamDecoder *decoder, const uint8_t *data,
                                  int length, const void *obj) {
   try {
     int ret = decoder->decode(data, length, obj);
+#ifdef HWCODEC_RKMPP
+    if (decoder->is_rkmpp())
+      return ret;
+#endif
     if (DataFormat::H265 == decoder->data_format_ && util_decode::has_flag_could_not_find_ref_with_poc()) {
       return HWCODEC_ERR_HEVC_COULD_NOT_FIND_POC;
     } else {

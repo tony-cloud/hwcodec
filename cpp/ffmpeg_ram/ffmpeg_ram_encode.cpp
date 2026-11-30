@@ -231,6 +231,12 @@ public:
         hw_pixfmt_ != AV_PIX_FMT_NONE ? hw_pixfmt_ : (AVPixelFormat)pixfmt_;
     c_->sw_pix_fmt = (AVPixelFormat)pixfmt_;
     util_encode::set_av_codec_ctx(c_, name_, kbs_, gop_, fps_);
+#ifdef HWCODEC_RKMPP
+    if (is_rkmpp()) {
+      c_->flags |= AV_CODEC_FLAG_LOW_DELAY;
+      c_->flags &= ~AV_CODEC_FLAG_GLOBAL_HEADER;
+    }
+#endif
     if (!util_encode::set_lantency_free(c_->priv_data, name_)) {
       LOG_ERROR(std::string("set_lantency_free failed, name: ") + name_);
       return false;
@@ -308,6 +314,12 @@ public:
   }
 
 private:
+#ifdef HWCODEC_RKMPP
+  bool is_rkmpp() const {
+    return name_ == "h264_rkmpp" || name_ == "hevc_rkmpp";
+  }
+#endif
+
   int set_hwframe_ctx() {
     AVBufferRef *hw_frames_ref;
     AVHWFramesContext *frames_ctx = NULL;
@@ -348,6 +360,12 @@ private:
     auto start = util::now();
     while (ret >= 0 && util::elapsed_ms(start) < DECODE_TIMEOUT_MS) {
       if ((ret = avcodec_receive_packet(c_, pkt_)) < 0) {
+#ifdef HWCODEC_RKMPP
+        if (is_rkmpp()) {
+          av_packet_unref(pkt_);
+          return ret == AVERROR(EAGAIN) ? 0 : ret;
+        }
+#endif
         if (ret != AVERROR(EAGAIN)) {
           LOG_ERROR(std::string("avcodec_receive_packet failed, ret = ") + av_err2str(ret));
         }

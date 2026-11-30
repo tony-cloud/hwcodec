@@ -14,6 +14,8 @@ include!(concat!(env!("OUT_DIR"), "/ffmpeg_ram_ffi.rs"));
 
 pub mod decode;
 pub mod encode;
+#[cfg(all(feature = "rkmpp", target_os = "linux", target_arch = "aarch64"))]
+pub mod rkmpp;
 
 pub enum Priority {
     Best = 0,

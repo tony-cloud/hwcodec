@@ -297,11 +297,20 @@ impl Encoder {
         let mut res = vec![];
 
         if let Ok(yuv) = Encoder::dummy_yuv(ctx.clone()) {
+            #[cfg(all(feature = "rkmpp", target_os = "linux", target_arch = "aarch64"))]
+            res.extend(super::rkmpp::encoders(&ctx, &yuv));
+
             for codec in codecs {
                 // Skip if this format already exists in results
                 if res
                     .iter()
-                    .any(|existing: &CodecInfo| existing.format == codec.format)
+                    .any(|existing: &CodecInfo| {
+                        #[cfg(all(feature = "rkmpp", target_os = "linux", target_arch = "aarch64"))]
+                        if super::rkmpp::is_codec(&existing.name) {
+                            return false;
+                        }
+                        existing.format == codec.format
+                    })
                 {
                     continue;
                 }
