@@ -15,9 +15,11 @@ fn main() {
     let mut builder = Build::new();
 
     build_common(&mut builder);
-    ffmpeg::build_ffmpeg(&mut builder);
+    let use_vpl = ffmpeg::build_ffmpeg(&mut builder);
     #[cfg(all(windows, feature = "vram"))]
-    sdk::build_sdk(&mut builder);
+    sdk::build_sdk(&mut builder, use_vpl);
+    #[cfg(not(all(windows, feature = "vram")))]
+    let _ = use_vpl;
     builder.static_crt(true).compile("hwcodec");
 }
 
@@ -98,9 +100,9 @@ mod ffmpeg {
 
     use super::*;
 
-    pub fn build_ffmpeg(builder: &mut Build) {
+    pub fn build_ffmpeg(builder: &mut Build) -> bool {
         ffmpeg_ffi();
-        link_vcpkg(builder, std::env::var("VCPKG_ROOT").unwrap().into());
+        let use_vpl = link_vcpkg(builder, std::env::var("VCPKG_ROOT").unwrap().into());
         link_os();
         if cfg!(feature = "rkmpp")
             && env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux")
@@ -119,9 +121,10 @@ mod ffmpeg {
         if target_os == "macos" || target_os == "ios" {
             builder.flag("-std=c++11");
         }
+        use_vpl
     }
 
-    fn link_vcpkg(builder: &mut Build, mut path: PathBuf) -> PathBuf {
+    fn link_vcpkg(builder: &mut Build, mut path: PathBuf) -> bool {
         let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
         let mut target_arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap();
         if target_arch == "x86_64" {
@@ -162,6 +165,7 @@ mod ffmpeg {
                 path.join("lib").to_str().unwrap()
             )
         );
+        let mut use_vpl = false;
         {
             let mut static_libs = vec!["avcodec", "avutil", "avformat"];
             // Intel Quick Sync (libvpl/libmfx/QSV) is x86/x64-only; FFmpeg is built without
@@ -169,6 +173,7 @@ mod ffmpeg {
             if target_os == "windows" && (target_arch == "x64" || target_arch == "x86") {
                 if path.join("lib").join("vpl.lib").exists() {
                     static_libs.push("vpl");
+                    use_vpl = true;
                 } else {
                     static_libs.push("libmfx");
                 }
@@ -182,7 +187,11 @@ mod ffmpeg {
         let include = path.join("include");
         println!("{}", format!("cargo:include={}", include.to_str().unwrap()));
         builder.include(&include);
-        include
+        if use_vpl {
+            builder.define("HWCODEC_USE_VPL", None);
+            builder.include(include.join("vpl"));
+        }
+        use_vpl
     }
 
     fn link_os() {
@@ -300,10 +309,10 @@ mod ffmpeg {
 mod sdk {
     use super::*;
 
-    pub(crate) fn build_sdk(builder: &mut Build) {
+    pub(crate) fn build_sdk(builder: &mut Build, use_vpl: bool) {
         build_amf(builder);
         build_nv(builder);
-        build_mfx(builder);
+        build_mfx(builder, use_vpl);
     }
 
     fn build_nv(builder: &mut Build) {
@@ -380,7 +389,7 @@ mod sdk {
         builder.file(amf_dir.join("amf_support.cpp"));
     }
 
-    fn build_mfx(builder: &mut Build) {
+    fn build_mfx(builder: &mut Build, use_vpl: bool) {
         let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let externals_dir = manifest_dir.join("externals");
         let mfx_dir = manifest_dir.join("cpp").join("mfx");
@@ -394,10 +403,11 @@ mod sdk {
             .write_to_file(Path::new(&env::var_os("OUT_DIR").unwrap()).join("mfx_ffi.rs"))
             .unwrap();
 
-        // MediaSDK
-        let sdk_path = externals_dir.join("MediaSDK_22.5.4");
-
-        builder.include(sdk_path.join("api").join("include"));
+        if !use_vpl {
+            // MediaSDK
+            let sdk_path = externals_dir.join("MediaSDK_22.5.4");
+            builder.include(sdk_path.join("api").join("include"));
+        }
 
         // link
         [
