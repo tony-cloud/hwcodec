@@ -7,6 +7,9 @@ include!(concat!(env!("OUT_DIR"), "/common_ffi.rs"));
 
 pub(crate) const DATA_H264_720P: &[u8] = include_bytes!("res/720p.h264");
 pub(crate) const DATA_H265_720P: &[u8] = include_bytes!("res/720p.h265");
+pub(crate) const DATA_VP8_720P: &[u8] = include_bytes!("res/720p.vp8");
+pub(crate) const DATA_VP9_720P: &[u8] = include_bytes!("res/720p.vp9");
+pub(crate) const DATA_AV1_720P: &[u8] = include_bytes!("res/720p.av1");
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Driver {
@@ -84,6 +87,15 @@ pub(crate) fn get_video_toolbox_codec_support() -> (bool, bool, bool, bool) {
         h264_decode == 1,
         h265_decode == 1,
     )
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn get_video_toolbox_vp9_decode_support() -> bool {
+    extern "C" {
+        fn checkVideoToolboxVp9DecodeSupport() -> i32;
+    }
+
+    unsafe { checkVideoToolboxVp9DecodeSupport() == 1 }
 }
 
 pub fn get_gpu_signature() -> u64 {

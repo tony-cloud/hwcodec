@@ -59,6 +59,12 @@ public:
     case H265:
       name_ = "hevc";
       break;
+    case VP9:
+      name_ = "vp9";
+      break;
+    case AV1:
+      name_ = "av1";
+      break;
     default:
       LOG_ERROR(std::string("unsupported data format"));
       break;

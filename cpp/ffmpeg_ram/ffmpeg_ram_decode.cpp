@@ -87,6 +87,12 @@ public:
       data_format_ = DataFormat::H264;
     } else if (name_.find("hevc") != std::string::npos) {
       data_format_ = DataFormat::H265;
+    } else if (name_.find("vp8") != std::string::npos) {
+      data_format_ = DataFormat::VP8;
+    } else if (name_.find("vp9") != std::string::npos) {
+      data_format_ = DataFormat::VP9;
+    } else if (name_.find("av1") != std::string::npos) {
+      data_format_ = DataFormat::AV1;
     } else {
       LOG_ERROR(std::string("unsupported data format:") + name_);
       return -1;
@@ -198,7 +204,8 @@ public:
 
 #ifdef HWCODEC_RKMPP
   bool is_rkmpp() const {
-    return name_ == "h264_rkmpp" || name_ == "hevc_rkmpp";
+    return name_.size() > 6 &&
+           name_.compare(name_.size() - 6, 6, "_rkmpp") == 0;
   }
 #endif
 

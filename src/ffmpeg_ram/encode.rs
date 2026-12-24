@@ -213,6 +213,24 @@ impl Encoder {
                     ..Default::default()
                 });
             }
+            #[cfg(windows)]
+            if _intel && contains(Driver::MFX, VP9) {
+                codecs.push(CodecInfo {
+                    name: "vp9_qsv".to_owned(),
+                    format: VP9,
+                    priority: Priority::Best as _,
+                    ..Default::default()
+                });
+            }
+            #[cfg(windows)]
+            if _intel && contains(Driver::MFX, AV1) {
+                codecs.push(CodecInfo {
+                    name: "av1_qsv".to_owned(),
+                    format: AV1,
+                    priority: Priority::Best as _,
+                    ..Default::default()
+                });
+            }
             if _nv && contains(Driver::NV, H264) {
                 codecs.push(CodecInfo {
                     name: "h264_nvenc".to_owned(),
@@ -225,6 +243,14 @@ impl Encoder {
                 codecs.push(CodecInfo {
                     name: "hevc_nvenc".to_owned(),
                     format: H265,
+                    priority: Priority::Best as _,
+                    ..Default::default()
+                });
+            }
+            if _nv && contains(Driver::NV, AV1) {
+                codecs.push(CodecInfo {
+                    name: "av1_nvenc".to_owned(),
+                    format: AV1,
                     priority: Priority::Best as _,
                     ..Default::default()
                 });
@@ -245,6 +271,14 @@ impl Encoder {
                     ..Default::default()
                 });
             }
+            if amf && contains(Driver::AMF, AV1) {
+                codecs.push(CodecInfo {
+                    name: "av1_amf".to_owned(),
+                    format: AV1,
+                    priority: Priority::Best as _,
+                    ..Default::default()
+                });
+            }
             #[cfg(target_os = "linux")]
             {
                 codecs.push(CodecInfo {
@@ -260,6 +294,24 @@ impl Encoder {
                 //     priority: Priority::Good as _,
                 //     ..Default::default()
                 // });
+                codecs.push(CodecInfo {
+                    name: "vp8_vaapi".to_owned(),
+                    format: VP8,
+                    priority: Priority::Good as _,
+                    ..Default::default()
+                });
+                codecs.push(CodecInfo {
+                    name: "vp9_vaapi".to_owned(),
+                    format: VP9,
+                    priority: Priority::Good as _,
+                    ..Default::default()
+                });
+                codecs.push(CodecInfo {
+                    name: "av1_vaapi".to_owned(),
+                    format: AV1,
+                    priority: Priority::Good as _,
+                    ..Default::default()
+                });
             }
         }
 
@@ -329,7 +381,9 @@ impl Encoder {
                         let mut passed = false;
                         let mut last_err: Option<i32> = None;
 
-                        let max_attempts = if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+                        let max_attempts = if cfg!(all(target_os = "macos", target_arch = "x86_64"))
+                            || matches!(codec.format, VP8 | VP9 | AV1)
+                        {
                             3
                         } else {
                             1

@@ -182,6 +182,27 @@ impl Decoder {
                     priority: Priority::Good as _,
                     ..Default::default()
                 });
+                codecs.push(CodecInfo {
+                    name: "vp8".to_owned(),
+                    format: VP8,
+                    hwdevice: AV_HWDEVICE_TYPE_CUDA,
+                    priority: Priority::Good as _,
+                    ..Default::default()
+                });
+                codecs.push(CodecInfo {
+                    name: "vp9".to_owned(),
+                    format: VP9,
+                    hwdevice: AV_HWDEVICE_TYPE_CUDA,
+                    priority: Priority::Good as _,
+                    ..Default::default()
+                });
+                codecs.push(CodecInfo {
+                    name: "av1".to_owned(),
+                    format: AV1,
+                    hwdevice: AV_HWDEVICE_TYPE_CUDA,
+                    priority: Priority::Good as _,
+                    ..Default::default()
+                });
             }
         }
 
@@ -202,7 +223,34 @@ impl Decoder {
                     priority: Priority::Best as _,
                     ..Default::default()
                 },
+                CodecInfo {
+                    name: "vp9".to_owned(),
+                    format: VP9,
+                    hwdevice: AV_HWDEVICE_TYPE_D3D11VA,
+                    priority: Priority::Best as _,
+                    ..Default::default()
+                },
+                CodecInfo {
+                    name: "av1".to_owned(),
+                    format: AV1,
+                    hwdevice: AV_HWDEVICE_TYPE_D3D11VA,
+                    priority: Priority::Best as _,
+                    ..Default::default()
+                },
             ]);
+            #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+            {
+                let (_, _, intel) = crate::common::supported_gpu(false);
+                if intel {
+                    codecs.push(CodecInfo {
+                        name: "vp8_qsv".to_owned(),
+                        format: VP8,
+                        hwdevice: AV_HWDEVICE_TYPE_NONE,
+                        priority: Priority::Best as _,
+                        ..Default::default()
+                    });
+                }
+            }
         }
 
         #[cfg(target_os = "linux")]
@@ -222,15 +270,37 @@ impl Decoder {
                     priority: Priority::Good as _,
                     ..Default::default()
                 },
+                CodecInfo {
+                    name: "vp8".to_owned(),
+                    format: VP8,
+                    hwdevice: AV_HWDEVICE_TYPE_VAAPI,
+                    priority: Priority::Good as _,
+                    ..Default::default()
+                },
+                CodecInfo {
+                    name: "vp9".to_owned(),
+                    format: VP9,
+                    hwdevice: AV_HWDEVICE_TYPE_VAAPI,
+                    priority: Priority::Good as _,
+                    ..Default::default()
+                },
+                CodecInfo {
+                    name: "av1".to_owned(),
+                    format: AV1,
+                    hwdevice: AV_HWDEVICE_TYPE_VAAPI,
+                    priority: Priority::Good as _,
+                    ..Default::default()
+                },
             ]);
         }
 
         #[cfg(target_os = "macos")]
         {
             let (_, _, h264, h265) = crate::common::get_video_toolbox_codec_support();
+            let vp9 = crate::common::get_video_toolbox_vp9_decode_support();
             debug!(
-                "VideoToolbox decode support - H264: {}, H265: {}",
-                h264, h265
+                "VideoToolbox decode support - H264: {}, H265: {}, VP9: {}",
+                h264, h265, vp9
             );
             if h264 {
                 codecs.push(CodecInfo {
@@ -250,11 +320,23 @@ impl Decoder {
                     ..Default::default()
                 });
             }
+            if vp9 {
+                codecs.push(CodecInfo {
+                    name: "vp9".to_owned(),
+                    format: VP9,
+                    hwdevice: AV_HWDEVICE_TYPE_VIDEOTOOLBOX,
+                    priority: Priority::Best as _,
+                    ..Default::default()
+                });
+            }
         }
 
         let mut res = Vec::<CodecInfo>::new();
         let buf264 = &crate::common::DATA_H264_720P[..];
         let buf265 = &crate::common::DATA_H265_720P[..];
+        let bufvp8 = &crate::common::DATA_VP8_720P[..];
+        let bufvp9 = &crate::common::DATA_VP9_720P[..];
+        let bufav1 = &crate::common::DATA_AV1_720P[..];
 
         for codec in codecs {
             // Skip if this format already exists in results
@@ -282,10 +364,9 @@ impl Decoder {
                     let data = match codec.format {
                         H264 => buf264,
                         H265 => buf265,
-                        _ => {
-                            log::error!("Unsupported format: {:?}, skipping", codec.format);
-                            continue;
-                        }
+                        VP8 => bufvp8,
+                        VP9 => bufvp9,
+                        AV1 => bufav1,
                     };
 
                     let start = Instant::now();

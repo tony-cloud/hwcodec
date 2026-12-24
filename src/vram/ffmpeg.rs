@@ -10,7 +10,7 @@ use crate::{
 };
 
 pub fn possible_support_encoders() -> Vec<InnerEncodeContext> {
-    let dataFormats = vec![H264, H265];
+    let dataFormats = vec![H264, H265, VP9, AV1];
     let mut v = vec![];
     for dataFormat in dataFormats.iter() {
         v.push(InnerEncodeContext {
@@ -21,7 +21,7 @@ pub fn possible_support_encoders() -> Vec<InnerEncodeContext> {
 }
 
 pub fn possible_support_decoders() -> Vec<InnerDecodeContext> {
-    let codecs = vec![H264, H265];
+    let codecs = vec![H264, H265, VP9, AV1];
     let mut v = vec![];
     for codec in codecs.iter() {
         v.push(InnerDecodeContext {

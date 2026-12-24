@@ -108,6 +108,14 @@ impl CodecInfo {
         }
     }
 
+    pub fn is_hardware(&self) -> bool {
+        self.hwdevice != AV_HWDEVICE_TYPE_NONE
+            || self.name.ends_with("_rkmpp")
+            || self.name.ends_with("_qsv")
+            || self.name.ends_with("_cuvid")
+            || self.name.ends_with("_mediacodec")
+    }
+
     pub fn soft() -> CodecInfos {
         CodecInfos {
             h264: Some(CodecInfo {
@@ -184,4 +192,69 @@ pub fn ffmpeg_linesize_offset_length(
     }
 
     Err(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codec_info_is_hardware_distinguishes_soft_and_hw_decoders() {
+        let soft = CodecInfo::soft();
+        assert!(!soft.h264.as_ref().unwrap().is_hardware());
+        assert!(!soft.h265.as_ref().unwrap().is_hardware());
+
+        for (name, hwdevice, format) in [
+            ("av1", AV_HWDEVICE_TYPE_VAAPI, AV1),
+            ("vp9", AV_HWDEVICE_TYPE_D3D11VA, VP9),
+            ("vp8", AV_HWDEVICE_TYPE_CUDA, VP8),
+            ("vp9", AV_HWDEVICE_TYPE_VIDEOTOOLBOX, VP9),
+            ("vp8_qsv", AV_HWDEVICE_TYPE_NONE, VP8),
+            ("vp8_rkmpp", AV_HWDEVICE_TYPE_NONE, VP8),
+            ("vp9_rkmpp", AV_HWDEVICE_TYPE_NONE, VP9),
+            ("av1_rkmpp", AV_HWDEVICE_TYPE_NONE, AV1),
+        ] {
+            let info = CodecInfo {
+                name: name.to_owned(),
+                format,
+                hwdevice,
+                priority: Priority::Best as i32,
+                ..Default::default()
+            };
+            assert!(info.is_hardware(), "{name} should be reported as hardware");
+        }
+    }
+
+    #[test]
+    fn prioritized_picks_best_entry_per_codec_including_vp8_vp9_av1() {
+        let best = CodecInfo::prioritized(vec![
+            CodecInfo {
+                name: "av1_vaapi".into(),
+                format: AV1,
+                priority: Priority::Good as i32,
+                ..Default::default()
+            },
+            CodecInfo {
+                name: "av1_amf".into(),
+                format: AV1,
+                priority: Priority::Best as i32,
+                ..Default::default()
+            },
+            CodecInfo {
+                name: "vp9_vaapi".into(),
+                format: VP9,
+                priority: Priority::Good as i32,
+                ..Default::default()
+            },
+            CodecInfo {
+                name: "vp8_vaapi".into(),
+                format: VP8,
+                priority: Priority::Good as i32,
+                ..Default::default()
+            },
+        ]);
+        assert_eq!(best.av1.unwrap().name, "av1_amf");
+        assert_eq!(best.vp9.unwrap().name, "vp9_vaapi");
+        assert_eq!(best.vp8.unwrap().name, "vp8_vaapi");
+    }
 }

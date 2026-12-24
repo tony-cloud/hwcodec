@@ -103,13 +103,20 @@ extern "C" void checkVideoToolboxSupport(int32_t *h264Encoder, int32_t *h265Enco
     return;
 }
 
+extern "C" int32_t checkVideoToolboxVp9DecodeSupport() {
+    return VTIsHardwareDecodeSupported((CMVideoCodecType)'vp09') ? 1 : 0;
+}
+
 extern "C" uint64_t GetHwcodecGpuSignature() {
     int32_t h264Encoder = 0;
     int32_t h265Encoder = 0;
     int32_t h264Decoder = 0;
     int32_t h265Decoder = 0;
     checkVideoToolboxSupport(&h264Encoder, &h265Encoder, &h264Decoder, &h265Decoder);
-    return (uint64_t)h264Encoder << 24 | (uint64_t)h265Encoder << 16 | (uint64_t)h264Decoder << 8 | (uint64_t)h265Decoder;
+    int32_t vp9Decoder = checkVideoToolboxVp9DecodeSupport();
+    return (uint64_t)vp9Decoder << 32 | (uint64_t)h264Encoder << 24 |
+           (uint64_t)h265Encoder << 16 | (uint64_t)h264Decoder << 8 |
+           (uint64_t)h265Decoder;
 }
 
 static void *parent_death_monitor_thread(void *arg) {

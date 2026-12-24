@@ -543,6 +543,10 @@ AdapterVendor NativeDevice::GetVendor() {
 }
 
 bool NativeDevice::support_decode(DataFormat format) {
+  static const GUID kD3D11DecoderProfileVp9VldProfile0 = {
+      0x463707f8, 0xa1d0, 0x4585, {0x87, 0x6d, 0x83, 0xaa, 0x6d, 0x60, 0xb8, 0x9e}};
+  static const GUID kD3D11DecoderProfileAv1VldProfile0 = {
+      0xb8be4ccb, 0xcf53, 0x46ba, {0x8d, 0x59, 0xd6, 0xb8, 0xa6, 0xda, 0x5d, 0x2a}};
   const GUID *guid = nullptr;
   switch (format) {
   case H264:
@@ -550,6 +554,12 @@ bool NativeDevice::support_decode(DataFormat format) {
     break;
   case H265:
     guid = &D3D11_DECODER_PROFILE_HEVC_VLD_MAIN;
+    break;
+  case VP9:
+    guid = &kD3D11DecoderProfileVp9VldProfile0;
+    break;
+  case AV1:
+    guid = &kD3D11DecoderProfileAv1VldProfile0;
     break;
   default:
     return false;

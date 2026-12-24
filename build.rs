@@ -164,10 +164,14 @@ mod ffmpeg {
         );
         {
             let mut static_libs = vec!["avcodec", "avutil", "avformat"];
-            // Intel Quick Sync (libmfx/QSV) is x86/x64-only; FFmpeg is built without
-            // --enable-libmfx on arm64 (see res/vcpkg/ffmpeg/portfile.cmake), so don't link it there.
+            // Intel Quick Sync (libvpl/libmfx/QSV) is x86/x64-only; FFmpeg is built without
+            // QSV on arm64 (see res/vcpkg/ffmpeg/portfile.cmake), so don't link it there.
             if target_os == "windows" && (target_arch == "x64" || target_arch == "x86") {
-                static_libs.push("libmfx");
+                if path.join("lib").join("vpl.lib").exists() {
+                    static_libs.push("vpl");
+                } else {
+                    static_libs.push("libmfx");
+                }
             }
             static_libs
                 .iter()
@@ -185,7 +189,7 @@ mod ffmpeg {
         let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
         let target_arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap();
         let dyn_libs: Vec<&str> = if target_os == "windows" {
-            ["User32", "bcrypt", "ole32", "advapi32"].to_vec()
+            ["User32", "bcrypt", "ole32", "advapi32", "cfgmgr32", "setupapi"].to_vec()
         } else if target_os == "linux" {
             let mut v = ["drm", "X11", "stdc++"].to_vec();
             if target_arch == "x86_64" {

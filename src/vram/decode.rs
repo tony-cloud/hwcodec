@@ -123,6 +123,8 @@ pub fn available() -> Vec<DecodeContext> {
     let mut exclude_luid_formats = Vec::<(i64, i32)>::new();
     let buf264 = &crate::common::DATA_H264_720P[..];
     let buf265 = &crate::common::DATA_H265_720P[..];
+    let bufvp9 = &crate::common::DATA_VP9_720P[..];
+    let bufav1 = &crate::common::DATA_AV1_720P[..];
 
     for input in inputs {
         debug!(
@@ -137,6 +139,8 @@ pub fn available() -> Vec<DecodeContext> {
         let data = match input.data_format {
             H264 => buf264,
             H265 => buf265,
+            VP9 => bufvp9,
+            AV1 => bufav1,
             _ => {
                 debug!("Unsupported data format: {:?}, skipping", input.data_format);
                 continue;

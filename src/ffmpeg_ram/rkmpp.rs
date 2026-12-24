@@ -4,19 +4,25 @@ use super::{
     CodecInfo, Priority,
 };
 use crate::{
-    common::{DataFormat, DATA_H264_720P, DATA_H265_720P, TEST_TIMEOUT_MS},
+    common::{
+        DataFormat, DATA_AV1_720P, DATA_H264_720P, DATA_H265_720P, DATA_VP8_720P, DATA_VP9_720P,
+        TEST_TIMEOUT_MS,
+    },
     ffmpeg::{AVHWDeviceType::AV_HWDEVICE_TYPE_NONE, AVPixelFormat::AV_PIX_FMT_NV12},
 };
 use std::time::Instant;
 
 const H264: &str = "h264_rkmpp";
 const HEVC: &str = "hevc_rkmpp";
+const VP8: &str = "vp8_rkmpp";
+const VP9: &str = "vp9_rkmpp";
+const AV1: &str = "av1_rkmpp";
 
 pub fn is_codec(name: &str) -> bool {
-    matches!(name, H264 | HEVC)
+    matches!(name, H264 | HEVC | VP8 | VP9 | AV1)
 }
 
-fn candidates() -> [CodecInfo; 2] {
+fn encoder_candidates() -> [CodecInfo; 2] {
     [(H264, DataFormat::H264), (HEVC, DataFormat::H265)].map(|(name, format)| CodecInfo {
         name: name.to_owned(),
         format,
@@ -25,11 +31,32 @@ fn candidates() -> [CodecInfo; 2] {
     })
 }
 
+fn decoder_candidates() -> [(CodecInfo, &'static [u8]); 5] {
+    [
+        (H264, DataFormat::H264, DATA_H264_720P),
+        (HEVC, DataFormat::H265, DATA_H265_720P),
+        (VP8, DataFormat::VP8, DATA_VP8_720P),
+        (VP9, DataFormat::VP9, DATA_VP9_720P),
+        (AV1, DataFormat::AV1, DATA_AV1_720P),
+    ]
+    .map(|(name, format, packet)| {
+        (
+            CodecInfo {
+                name: name.to_owned(),
+                format,
+                priority: Priority::Best as i32,
+                ..Default::default()
+            },
+            packet,
+        )
+    })
+}
+
 pub(super) fn encoders(ctx: &EncodeContext, yuv: &[u8]) -> Vec<CodecInfo> {
     if ctx.pixfmt != AV_PIX_FMT_NV12 {
         return Vec::new();
     }
-    candidates()
+    encoder_candidates()
         .into_iter()
         .filter(|codec| {
             let config = EncodeContext {
@@ -60,9 +87,8 @@ pub(super) fn encoders(ctx: &EncodeContext, yuv: &[u8]) -> Vec<CodecInfo> {
 }
 
 pub(super) fn decoders() -> Vec<CodecInfo> {
-    candidates()
+    decoder_candidates()
         .into_iter()
-        .zip([DATA_H264_720P, DATA_H265_720P])
         .filter_map(|(codec, packet)| {
             let ctx = DecodeContext {
                 name: codec.name.clone(),
